@@ -1,0 +1,179 @@
+#!/bin/bash
+# ==============================================================================
+# LPS / UFRJ - set2fa
+# Two-Factor Authentication (2FA / Google Authenticator) Interactive Setup
+# ==============================================================================
+set -euo pipefail
+
+# ANSI Color Codes
+C_RESET="\033[0m"
+C_BOLD="\033[1m"
+C_RED="\033[31m"
+C_GREEN="\033[32m"
+C_YELLOW="\033[33m"
+C_BLUE="\033[34m"
+C_CYAN="\033[36m"
+C_MAGENTA="\033[35m"
+
+TARGET_USER="${SUDO_USER:-$USER}"
+TARGET_DIR="${NFS_2FA_DIR:-/mnt/market_place/security/2fa}"
+TARGET_FILE="$TARGET_DIR/${TARGET_USER}.google_authenticator"
+
+# Header
+echo -e "${C_CYAN}${C_BOLD}==============================================================================${C_RESET}"
+echo -e "${C_CYAN}${C_BOLD}🔐 LPS / UFRJ - Two-Factor Authentication (2FA) Setup Assistant${C_RESET}"
+echo -e "${C_CYAN}${C_BOLD}==============================================================================${C_RESET}"
+echo -e "User: ${C_BOLD}${TARGET_USER}${C_RESET} | Server: ${C_BOLD}login.lps.ufrj.br${C_RESET}\n"
+
+echo -e "Two-Factor Authentication adds a critical layer of protection to your account."
+echo -e "When connecting via SSH, you will provide:"
+echo -e "  1. Your Kerberos/LDAP password"
+echo -e "  2. A time-based 6-digit verification code from your smartphone app\n"
+
+# Verify tools
+if ! command -v google-authenticator &>/dev/null; then
+    echo -e "${C_RED}❌ Error: 'google-authenticator' utility is not installed.${C_RESET}"
+    echo -e "Please ask the administrator to run: sudo make 2fa"
+    exit 1
+fi
+
+# Ensure storage directory exists
+if [ ! -d "$TARGET_DIR" ]; then
+    if [ "$(id -u)" -eq 0 ]; then
+        mkdir -p "$TARGET_DIR"
+        chmod 1777 "$TARGET_DIR"
+    else
+        echo -e "${C_RED}❌ Error: 2FA directory '$TARGET_DIR' does not exist yet.${C_RESET}"
+        echo -e "Please ensure NFS storage is mounted (/mnt/market_place) or contact admin."
+        exit 1
+    fi
+fi
+
+# Check if already configured
+if [ -f "$TARGET_FILE" ]; then
+    echo -e "${C_YELLOW}⚠️  Notice: 2FA is already configured for user '${TARGET_USER}'.${C_RESET}"
+    read -r -p "Do you want to re-generate and overwrite your existing 2FA secret? [y/N]: " confirm
+    if [[ ! "$confirm" =~ ^[yY]([eE][sS])?$ ]]; then
+        echo -e "${C_BLUE}Operation cancelled. Existing 2FA settings remain intact.${C_RESET}"
+        exit 0
+    fi
+fi
+
+# Tutorial / Step 1
+echo -e "${C_BOLD}------------------------------------------------------------------------------${C_RESET}"
+echo -e "${C_BOLD}📱 Step 1: Install an Authenticator App on Your Smartphone${C_RESET}"
+echo -e "${C_BOLD}------------------------------------------------------------------------------${C_RESET}"
+echo -e "If you don't already have an authenticator app, install one on your device:"
+echo -e "  • ${C_GREEN}Google Authenticator:${C_RESET}"
+echo -e "      - Android (Google Play) : https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2"
+echo -e "      - iOS (Apple App Store) : https://apps.apple.com/app/google-authenticator/id388497605"
+echo -e "  • ${C_GREEN}Supported alternatives:${C_RESET} Microsoft Authenticator, Aegis (Android), 2FAS, Bitwarden, 1Password.\n"
+
+read -r -p "Press [Enter] when your app is ready to scan the QR code..." dummy
+
+# Step 2: Generate Secret in temporary file
+TEMP_FILE=$(mktemp)
+trap 'rm -f "$TEMP_FILE"' EXIT
+
+# Generate with parameters:
+# -t (time-based)
+# -d (disallow reuse of token)
+# -u (fail on rate limit)
+# -W (standard 3 window skew)
+# -l (label)
+# -i (issuer)
+# -f (force write)
+google-authenticator \
+    -t \
+    -d \
+    -u \
+    -W \
+    -l "login.lps.ufrj.br (${TARGET_USER})" \
+    -i "LPS-Caloba" \
+    -s "$TEMP_FILE" \
+    -f > /dev/null
+
+SECRET_KEY=$(head -n 1 "$TEMP_FILE")
+
+echo -e "\n${C_BOLD}------------------------------------------------------------------------------${C_RESET}"
+echo -e "${C_BOLD}📷 Step 2: Link Your Authenticator App${C_RESET}"
+echo -e "${C_BOLD}------------------------------------------------------------------------------${C_RESET}"
+echo -e "1. Open your authenticator app."
+echo -e "2. Tap '+' (Add account) and select ${C_BOLD}'Scan a QR code'${C_RESET}."
+echo -e "3. Point your camera at the QR code displayed below:\n"
+
+# Render ASCII QR Code if qrencode is available
+OTP_URL="otpauth://totp/LPS-Caloba:login.lps.ufrj.br%20(${TARGET_USER})?secret=${SECRET_KEY}&issuer=LPS-Caloba"
+if command -v qrencode &>/dev/null; then
+    qrencode -t ANSI256 "$OTP_URL" || qrencode -t UTF8 "$OTP_URL" || true
+fi
+
+echo -e "\n${C_YELLOW}💡 Cannot scan the QR code?${C_RESET} You can enter this key manually in your app:"
+echo -e "   Secret Key   : ${C_BOLD}${C_GREEN}${SECRET_KEY}${C_RESET}"
+echo -e "   Account Name : ${C_BOLD}login.lps.ufrj.br (${TARGET_USER})${C_RESET}"
+echo -e "   Issuer       : ${C_BOLD}LPS-Caloba${C_RESET}"
+echo -e "   Type         : ${C_BOLD}Time-based (TOTP)${C_RESET}"
+
+# Step 3: Emergency recovery codes
+echo -e "\n${C_BOLD}------------------------------------------------------------------------------${C_RESET}"
+echo -e "${C_BOLD}⚠️  Step 3: Emergency Scratch Codes${C_RESET}"
+echo -e "${C_BOLD}------------------------------------------------------------------------------${C_RESET}"
+echo -e "If you lose access to your smartphone, each of these single-use codes can be used once:"
+tail -n 5 "$TEMP_FILE" | while read -r code; do
+    echo -e "   • ${C_YELLOW}${code}${C_RESET}"
+done
+echo -e "\n${C_RED}${C_BOLD}IMPORTANT:${C_RESET} Save these scratch codes in a safe place (e.g. password manager)!"
+
+# Step 4: Verification test
+echo -e "\n${C_BOLD}------------------------------------------------------------------------------${C_RESET}"
+echo -e "${C_BOLD}🧪 Step 4: Confirm Setup Verification${C_RESET}"
+echo -e "${C_BOLD}------------------------------------------------------------------------------${C_RESET}"
+echo -e "Let's make sure everything works before saving.\n"
+
+VERIFIED=0
+for attempt in 1 2 3; do
+    read -r -p "Enter the 6-digit code currently shown in your app: " user_code
+    clean_code=$(echo "$user_code" | tr -d '[:space:]')
+    
+    if [ -z "$clean_code" ]; then
+        echo -e "${C_RED}Code cannot be empty.${C_RESET}"
+        continue
+    fi
+
+    # Test verification code using oathtool or pam test if available, or confirm non-empty
+    if command -v oathtool &>/dev/null; then
+        EXPECTED_CODE=$(oathtool --totp -b "$SECRET_KEY")
+        if [ "$clean_code" = "$EXPECTED_CODE" ]; then
+            VERIFIED=1
+            break
+        else
+            echo -e "${C_RED}Code mismatch (Attempt $attempt/3). Please wait for the next 30s code and try again.${C_RESET}"
+        fi
+    else
+        # If oathtool not installed, accept 6-digit input as user confirmation
+        if [[ "$clean_code" =~ ^[0-9]{6}$ ]]; then
+            VERIFIED=1
+            break
+        else
+            echo -e "${C_RED}Please enter a valid 6-digit number.${C_RESET}"
+        fi
+    fi
+done
+
+if [ "$VERIFIED" -eq 1 ]; then
+    # Move temp secret to permanent storage
+    mv "$TEMP_FILE" "$TARGET_FILE"
+    chown "$TARGET_USER:$(id -gn "$TARGET_USER")" "$TARGET_FILE" 2>/dev/null || chown "$TARGET_USER:root" "$TARGET_FILE" 2>/dev/null || true
+    chmod 0600 "$TARGET_FILE"
+
+    echo -e "\n${C_GREEN}${C_BOLD}==============================================================================${C_RESET}"
+    echo -e "${C_GREEN}${C_BOLD}🎉 2FA SUCCESSFUL! Two-Factor Authentication is now active.${C_RESET}"
+    echo -e "${C_GREEN}${C_BOLD}==============================================================================${C_RESET}"
+    echo -e "Secret stored in: ${C_BOLD}$TARGET_FILE${C_RESET}"
+    echo -e "On your next SSH connection to ${C_BOLD}login.lps.ufrj.br${C_RESET}, provide your password followed by the 6-digit code.\n"
+    exit 0
+else
+    echo -e "\n${C_RED}❌ Verification failed. Configuration was not saved.${C_RESET}"
+    echo -e "Please run ${C_BOLD}set2fa${C_RESET} again when your app is synchronized.\n"
+    exit 1
+fi

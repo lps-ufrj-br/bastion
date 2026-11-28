@@ -1,0 +1,22 @@
+# Byte-compiled / optimized / ambient files
+__pycache__/
+*.py[cod]
+*$py.class
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Log files
+*.log
+
+# Temporary / build artifacts
+*.tmp
+*.bak
+*.out
+.cache/
+
+# Local custom overrides / secrets
+*.local.env
+.env.local
