@@ -15,7 +15,7 @@ if [ -f "$WORK_DIR/config.env" ]; then
 fi
 
 NODE_IP="${1:-${NODE_IP:-146.164.147.41}}"
-NODE_HOSTNAME="${2:-${NODE_HOSTNAME:-login}}"
+NODE_HOSTNAME="${2:-${NODE_HOSTNAME:-login-server}}"
 NETMASK="${NETMASK:-24}"
 GATEWAY="${GATEWAY:-146.164.147.1}"
 DNS_SERVERS="${DNS_SERVERS:-146.164.147.2 8.8.8.8 8.8.4.4}"

@@ -20,12 +20,12 @@ C_CYAN   := \033[36m
 C_WHITE  := \033[37m
 
 # Variables from config.env (with fallbacks)
-DEFAULT_HOSTNAME ?= $(shell awk -F'[:-]' '/NODE_HOSTNAME=/ {gsub(/["}]/, ""); print $$NF}' $(CONFIG_ENV) 2>/dev/null || echo "login-server")
-DEFAULT_IP       ?= $(shell awk -F'[:-]' '/NODE_IP=/ {gsub(/["}]/, ""); print $$NF}' $(CONFIG_ENV) 2>/dev/null || echo "146.164.147.41")
-DEFAULT_GATEWAY  ?= $(shell awk -F'[:-]' '/GATEWAY=/ {gsub(/["}]/, ""); print $$NF}' $(CONFIG_ENV) 2>/dev/null || echo "146.164.147.1")
-DEFAULT_NETMASK  ?= $(shell awk -F'[:-]' '/NETMASK=/ {gsub(/["}]/, ""); print $$NF}' $(CONFIG_ENV) 2>/dev/null || echo "24")
-DEFAULT_DNS      ?= $(shell awk -F'[:-]' '/DNS_SERVERS=/ {gsub(/["}]/, ""); print $$NF}' $(CONFIG_ENV) 2>/dev/null || echo "146.164.147.2")
-DEFAULT_ADMIN    ?= $(shell awk -F'[:-]' '/ADMIN_USER=/ {gsub(/["}]/, ""); print $$NF}' $(CONFIG_ENV) 2>/dev/null || echo "cluster")
+DEFAULT_HOSTNAME ?= $(shell awk -F'=' '/^NODE_HOSTNAME=/ {gsub(/["$${}]/, ""); split($$2, a, ":-"); print (length(a)>1 ? a[2] : a[1])}' $(CONFIG_ENV) 2>/dev/null || echo "login-server")
+DEFAULT_IP       ?= $(shell awk -F'=' '/^NODE_IP=/ {gsub(/["$${}]/, ""); split($$2, a, ":-"); print (length(a)>1 ? a[2] : a[1])}' $(CONFIG_ENV) 2>/dev/null || echo "146.164.147.41")
+DEFAULT_GATEWAY  ?= $(shell awk -F'=' '/^GATEWAY=/ {gsub(/["$${}]/, ""); split($$2, a, ":-"); print (length(a)>1 ? a[2] : a[1])}' $(CONFIG_ENV) 2>/dev/null || echo "146.164.147.1")
+DEFAULT_NETMASK  ?= $(shell awk -F'=' '/^NETMASK=/ {gsub(/["$${}]/, ""); split($$2, a, ":-"); print (length(a)>1 ? a[2] : a[1])}' $(CONFIG_ENV) 2>/dev/null || echo "24")
+DEFAULT_DNS      ?= $(shell awk -F'=' '/^DNS_SERVERS=/ {gsub(/["$${}]/, ""); split($$2, a, ":-"); print (length(a)>1 ? a[2] : a[1])}' $(CONFIG_ENV) 2>/dev/null || echo "146.164.147.2")
+DEFAULT_ADMIN    ?= $(shell awk -F'=' '/^ADMIN_USER=/ {gsub(/["$${}]/, ""); split($$2, a, ":-"); print (length(a)>1 ? a[2] : a[1])}' $(CONFIG_ENV) 2>/dev/null || echo "cluster")
 
 NODE_HOSTNAME ?= $(DEFAULT_HOSTNAME)
 NODE_IP       ?= $(DEFAULT_IP)
