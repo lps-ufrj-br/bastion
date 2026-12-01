@@ -44,7 +44,15 @@ apt-get install -y \
     nfs-common \
     htop screen tmux rsync curl wget vim git \
     libpam-mkhomedir \
-    debconf-utils
+    debconf-utils \
+    locales
+
+# Configure and generate UTF-8 locales to prevent SSH setlocale warnings
+echo "🌐 Configuring system locales (en_US.UTF-8, pt_BR.UTF-8)..."
+sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen 2>/dev/null || true
+sed -i 's/^# *\(pt_BR.UTF-8 UTF-8\)/\1/' /etc/locale.gen 2>/dev/null || true
+locale-gen 2>/dev/null || true
+update-locale LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 2>/dev/null || true
 
 # 3. Resilient NFS Mounts in /etc/fstab
 echo "💾 Configuring NFS mounts with boot hang protection (_netdev,nofail)..."
@@ -104,6 +112,10 @@ echo "🔒 Deploying SSH drop-in configuration..."
 mkdir -p /etc/ssh/sshd_config.d
 if [ -f "$WORK_DIR/files/60-lps-sshd.conf" ]; then
     cp "$WORK_DIR/files/60-lps-sshd.conf" /etc/ssh/sshd_config.d/60-lps-sshd.conf
+fi
+# Prevent macOS/remote SSH clients from pushing invalid LC_CTYPE=UTF-8 into Linux sessions
+if [ -f /etc/ssh/sshd_config ]; then
+    sed -i 's/^[[:space:]]*AcceptEnv/#AcceptEnv/' /etc/ssh/sshd_config
 fi
 
 # 8. Configure NTP/systemd-timesyncd

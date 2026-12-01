@@ -140,6 +140,36 @@ run_step_05() {
     return 1
 }
 
+run_step_06() {
+    echo -e "\n${C_BOLD}------------------------------------------------------------------------------${C_RESET}"
+    echo -e "${C_BOLD}🧪 Testing Step 06: Python Restriction & virtualenv Removal${C_RESET}"
+    echo -e "${C_BOLD}------------------------------------------------------------------------------${C_RESET}"
+    id cluster &>/dev/null || useradd -m -s /bin/bash cluster
+    id testuser &>/dev/null || useradd -m -s /bin/bash testuser
+    if ./scripts/06_restrict_python.sh; then
+        local ok=true
+        if command -v virtualenv &>/dev/null || command -v pip &>/dev/null || command -v pip3 &>/dev/null; then
+            ok=false
+        fi
+        if [ ! -f /etc/apt/preferences.d/99-no-python-dev ]; then
+            ok=false
+        fi
+        if command -v python3 &>/dev/null; then
+            python3 --version &>/dev/null || ok=false
+            su -s /bin/bash cluster -c "python3 --version" &>/dev/null || ok=false
+            if su -s /bin/bash testuser -c "python3 --version" &>/dev/null; then
+                ok=false
+            fi
+        fi
+        if [ "$ok" = true ]; then
+            TEST_RESULTS+=("${C_GREEN}[✓] Step 06: Python Restriction & No virtualenv ........ PASSED${C_RESET}")
+            return 0
+        fi
+    fi
+    TEST_RESULTS+=("${C_RED}[✗] Step 06: Python Restriction & No virtualenv ........ FAILED${C_RESET}")
+    return 1
+}
+
 case "$STEP" in
     01|network)
         run_step_01 || true
@@ -157,16 +187,20 @@ case "$STEP" in
     05|2fa)
         run_step_05 || true
         ;;
+    06|restrict-python)
+        run_step_06 || true
+        ;;
     all)
         run_step_01 || true
         run_step_02 || true
         run_step_03 || true
         run_step_04 || true
         run_step_05 || true
+        run_step_06 || true
         ;;
     *)
         echo -e "${C_RED}❌ Unknown test target: $STEP${C_RESET}"
-        echo -e "Available targets: 01, 02, 03, 04, 05, all, shell"
+        echo -e "Available targets: 01, 02, 03, 04, 05, 06, all, shell"
         exit 1
         ;;
 esac

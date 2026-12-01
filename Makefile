@@ -31,6 +31,7 @@ NODE_HOSTNAME ?= $(DEFAULT_HOSTNAME)
 NODE_IP       ?= $(DEFAULT_IP)
 GATEWAY       ?= $(DEFAULT_GATEWAY)
 NETMASK       ?= $(DEFAULT_NETMASK)
+ENABLE_2FA    ?= true
 
 .PHONY: help
 help: ## Display this help menu with instructions and available targets
@@ -38,7 +39,8 @@ help: ## Display this help menu with instructions and available targets
 	@echo "🛠️  LPS Login Node - Debian 13 Installation & Maintenance"
 	@echo "=============================================================================="
 	@echo "🚀 Main Operations:"
-	@printf "  $(C_CYAN)%-20s$(C_RESET) %s\n" "install" "Interactive automated installation (steps 1 through 5)"
+	@printf "  $(C_CYAN)%-20s$(C_RESET) %s\n" "install" "Interactive automated installation (steps 1 through 6, with 2FA)"
+	@printf "  $(C_CYAN)%-20s$(C_RESET) %s\n" "install-no-2fa" "Interactive automated installation WITHOUT 2FA (steps 1-4 + 6)"
 	@printf "  $(C_CYAN)%-20s$(C_RESET) %s\n" "reboot" "Reboot machine to apply kernel and system service updates"
 	@echo ""
 	@echo "📋 Step-by-Step Installation:"
@@ -47,14 +49,15 @@ help: ## Display this help menu with instructions and available targets
 	@printf "  $(C_GREEN)%-20s$(C_RESET) %s\n" "[Step 3] slurm" "Install SLURM client tools, munge & sjstat"
 	@printf "  $(C_GREEN)%-20s$(C_RESET) %s\n" "[Step 4] audit" "Install SSH session audit logger (/var/log/ssh-auth)"
 	@printf "  $(C_GREEN)%-20s$(C_RESET) %s\n" "[Step 5] 2fa" "Install persistent Google Authenticator 2FA on market_place"
+	@printf "  $(C_GREEN)%-20s$(C_RESET) %s\n" "[Step 6] restrict-python" "Remove virtualenv/pip & restrict Python to root/cluster"
 	@echo ""
 	@echo "🔧 Utilities:"
 	@printf "  $(C_BLUE)%-20s$(C_RESET) %s\n" "motd" "Re-apply custom MOTD welcome screen (/etc/update-motd.d/)"
 	@printf "  $(C_BLUE)%-20s$(C_RESET) %s\n" "set2fa" "Launch interactive 2FA setup assistant for current user"
 	@echo ""
 	@echo "🧪 Docker Validation (Debian 13 amd64):"
-	@printf "  $(C_PURPLE)%-20s$(C_RESET) %s\n" "test-all" "Run automated validation matrix across all steps (01-05)"
-	@printf "  $(C_PURPLE)%-20s$(C_RESET) %s\n" "test-step" "Validate a single step in Debian 13 (e.g. make test-step STEP=05)"
+	@printf "  $(C_PURPLE)%-20s$(C_RESET) %s\n" "test-all" "Run automated validation matrix across all steps (01-06)"
+	@printf "  $(C_PURPLE)%-20s$(C_RESET) %s\n" "test-step" "Validate a single step in Debian 13 (e.g. make test-step STEP=06)"
 	@printf "  $(C_PURPLE)%-20s$(C_RESET) %s\n" "test-shell" "Launch interactive test shell in clean Debian 13 container"
 	@echo "=============================================================================="
 
@@ -65,10 +68,10 @@ check-root:
 		exit 1; \
 	fi
 
-.PHONY: install
-install: check-root ## Run the complete setup sequentially (Steps 1 to 5)
+.PHONY: install install-no-2fa
+install: check-root ## Run the complete setup sequentially (Steps 1 to 6; set ENABLE_2FA=false to skip 2FA)
 	@echo "=============================================================================="
-	@echo "🚀 Starting Full Login Node Setup (Debian 13)"
+	@echo "🚀 Starting Full Login Node Setup (Debian 13) [2FA: $(ENABLE_2FA)]"
 	@echo "=============================================================================="
 	@read -p "[?] Enter Node Hostname [$(DEFAULT_HOSTNAME)]: " in_host; \
 	HOST_TO_USE=$${in_host:-$(DEFAULT_HOSTNAME)}; \
@@ -84,6 +87,7 @@ install: check-root ## Run the complete setup sequentially (Steps 1 to 5)
 	echo "   Hostname     : $$HOST_TO_USE"; \
 	echo "   IP / Netmask : $$IP_TO_USE/$$MASK_TO_USE"; \
 	echo "   Gateway      : $$GW_TO_USE"; \
+	echo "   2FA Enabled  : $(ENABLE_2FA)"; \
 	echo "------------------------------------------------------------------------------"; \
 	echo ""; \
 	NODE_IP="$$IP_TO_USE" NODE_HOSTNAME="$$HOST_TO_USE" GATEWAY="$$GW_TO_USE" NETMASK="$$MASK_TO_USE" \
@@ -91,9 +95,14 @@ install: check-root ## Run the complete setup sequentially (Steps 1 to 5)
 	@./$(SCRIPTS_DIR)/02_install_base.sh
 	@./$(SCRIPTS_DIR)/03_install_slurm.sh
 	@./$(SCRIPTS_DIR)/04_install_audit_logger.sh
-	@./$(SCRIPTS_DIR)/05_install_2fa.sh
+	@if [ "$(ENABLE_2FA)" = "true" ]; then \
+		./$(SCRIPTS_DIR)/05_install_2fa.sh; \
+	else \
+		echo "⏭️  Skipping Step 5 (2FA disabled via ENABLE_2FA=$(ENABLE_2FA))."; \
+	fi
+	@./$(SCRIPTS_DIR)/06_restrict_python.sh
 	@echo ""
-	@if [ ! -f /mnt/market_place/security/2fa/$(DEFAULT_ADMIN).google_authenticator ]; then \
+	@if [ "$(ENABLE_2FA)" = "true" ] && [ ! -f /mnt/market_place/security/2fa/$(DEFAULT_ADMIN).google_authenticator ]; then \
 		echo "=============================================================================="; \
 		echo "⚠️  Action Required: Setting up 2FA for administrative user '$(DEFAULT_ADMIN)'"; \
 		echo "=============================================================================="; \
@@ -103,6 +112,9 @@ install: check-root ## Run the complete setup sequentially (Steps 1 to 5)
 	@echo "=============================================================================="
 	@echo "🎉 Installation complete! Please reboot the machine (sudo make reboot)."
 	@echo "=============================================================================="
+
+install-no-2fa: check-root ## Run complete setup WITHOUT 2FA (steps 1-4 + 6)
+	@$(MAKE) install ENABLE_2FA=false
 
 .PHONY: network
 network: check-root ## [Step 1] Configure static networking and hostname
@@ -127,6 +139,10 @@ audit: check-root ## [Step 4] Configure SSH session audit logger
 .PHONY: 2fa
 2fa: check-root ## [Step 5] Install persistent 2FA Google Authenticator
 	@./$(SCRIPTS_DIR)/05_install_2fa.sh
+
+.PHONY: restrict-python
+restrict-python: check-root ## [Step 6] Remove virtualenv/pip and restrict Python to root/cluster
+	@./$(SCRIPTS_DIR)/06_restrict_python.sh
 
 .PHONY: set2fa
 set2fa: ## Run 2FA interactive setup assistant for current user

@@ -74,10 +74,14 @@ iface $IFACE inet static
     dns-search $DOMAIN
 EOF
 
-# Update resolv.conf directly or via systemd-resolved
-if [ -d /etc/resolvconf/resolv.conf.d ]; then
-    echo -e "nameserver 146.164.147.2\nsearch $DOMAIN" > /etc/resolvconf/resolv.conf.d/head
-fi
+# Update resolv.conf directly to ensure instant DNS resolution without extra packages
+echo "🌐 Writing /etc/resolv.conf..."
+cat <<EOF > /etc/resolv.conf
+search $DOMAIN
+nameserver 146.164.147.2
+nameserver 8.8.8.8
+nameserver 1.1.1.1
+EOF
 
 # 4. Sudo NOPASSWD setup for admin user
 if id "$ADMIN_USER" &>/dev/null; then
