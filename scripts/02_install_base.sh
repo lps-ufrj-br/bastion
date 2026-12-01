@@ -42,6 +42,7 @@ echo "🔄 Updating package index and installing base packages..."
 apt-get update -y
 apt-get install -y \
     nfs-common \
+    systemd-timesyncd \
     htop screen tmux rsync curl wget vim git \
     libpam-mkhomedir \
     debconf-utils \
@@ -84,12 +85,13 @@ krb5-config krb5-config/kerberos_servers string $KERBEROS_SERVER
 krb5-config krb5-config/admin_server string $KERBEROS_SERVER
 nslcd nslcd/ldap-uris string $LDAP_SERVER
 nslcd nslcd/ldap-base string $LDAP_BASE_DN
+libnss-ldapd libnss-ldapd/nsswitch multiselect passwd, group, shadow
 libpam-runtime libpam-runtime/profiles multiselect unix, krb5, ldap, mkhomedir
 EOF
 
-# Install Kerberos and LDAP NSS packages silently
+# Install Kerberos and LDAP NSS/PAM packages silently
 apt-get install -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" \
-    krb5-user libpam-krb5 libnss-ldapd nslcd
+    krb5-user libpam-krb5 libnss-ldapd libpam-ldapd nslcd
 
 # 5. Deploy configuration templates
 echo "📄 Deploying Kerberos & LDAP configuration templates..."
@@ -99,10 +101,26 @@ fi
 
 if [ -f "$WORK_DIR/files/nslcd.conf" ]; then
     cp "$WORK_DIR/files/nslcd.conf" /etc/nslcd.conf
+    sed -i "s|ldap://auth-server.lps.ufrj.br|$LDAP_SERVER|g" /etc/nslcd.conf
+    sed -i "s|dc=lps,dc=ufrj,dc=br|$LDAP_BASE_DN|g" /etc/nslcd.conf
+    chown root:nslcd /etc/nslcd.conf 2>/dev/null || true
     chmod 0640 /etc/nslcd.conf || true
 fi
 
-# 6. Ensure PAM automatic home directory creation
+# Ensure /etc/nsswitch.conf resolves passwd, group, and shadow via LDAP
+echo "⚙️ Configuring /etc/nsswitch.conf for LDAP name resolution..."
+for db in passwd group shadow; do
+    if grep -Eq "^${db}:" /etc/nsswitch.conf; then
+        if ! grep -Eq "^${db}:.*\bldap\b" /etc/nsswitch.conf; then
+            sed -i "s/^${db}:.*/& ldap/" /etc/nsswitch.conf
+        fi
+    else
+        echo "${db}: files ldap" >> /etc/nsswitch.conf
+    fi
+done
+
+# 6. Ensure PAM profiles (krb5, ldap, mkhomedir) are active
+pam-auth-update --package 2>/dev/null || true
 if ! grep -q "pam_mkhomedir.so" /etc/pam.d/common-session; then
     echo "session required pam_mkhomedir.so skel=/etc/skel/ umask=022" >> /etc/pam.d/common-session
 fi
@@ -138,6 +156,9 @@ fi
 
 # Restart services if systemd is active
 if [ ! -f /.dockerenv ]; then
+    systemctl enable systemd-timesyncd 2>/dev/null || true
+    systemctl restart systemd-timesyncd 2>/dev/null || true
+    systemctl enable nslcd 2>/dev/null || true
     systemctl restart nslcd || true
     systemctl restart ssh || systemctl restart sshd || true
 fi
