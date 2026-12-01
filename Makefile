@@ -52,6 +52,7 @@ help: ## Display this help menu with instructions and available targets
 	@printf "  $(C_GREEN)%-20s$(C_RESET) %s\n" "[Step 6] restrict-python" "Remove virtualenv/pip & restrict Python to root/cluster"
 	@echo ""
 	@echo "🔧 Utilities:"
+	@printf "  $(C_BLUE)%-20s$(C_RESET) %s\n" "resolv" "Write persistent static /etc/resolv.conf without touching IP/hostname"
 	@printf "  $(C_BLUE)%-20s$(C_RESET) %s\n" "motd" "Re-apply custom MOTD welcome screen (/etc/update-motd.d/)"
 	@printf "  $(C_BLUE)%-20s$(C_RESET) %s\n" "set2fa" "Launch interactive 2FA setup assistant for current user"
 	@echo ""
@@ -152,6 +153,15 @@ set2fa: ## Run 2FA interactive setup assistant for current user
 		./$(SCRIPTS_DIR)/05_install_2fa.sh; \
 		/usr/local/bin/set2fa; \
 	fi
+
+.PHONY: resolv
+resolv: check-root ## Write persistent static /etc/resolv.conf without touching IP/hostname
+	@systemctl stop systemd-resolved systemd-networkd NetworkManager dhcpcd 2>/dev/null || true
+	@systemctl disable systemd-resolved systemd-networkd NetworkManager dhcpcd 2>/dev/null || true
+	@[ -L /etc/resolv.conf ] && rm -f /etc/resolv.conf || true
+	@printf "search lps.ufrj.br\nnameserver 146.164.147.2\nnameserver 8.8.8.8\nnameserver 1.1.1.1\n" > /etc/resolv.conf
+	@chmod 0644 /etc/resolv.conf
+	@echo "✅ Persistent /etc/resolv.conf configured."
 
 .PHONY: motd
 motd: check-root ## Update welcome banner (MOTD)
