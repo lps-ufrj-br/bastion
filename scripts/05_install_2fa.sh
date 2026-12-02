@@ -35,12 +35,9 @@ echo "💾 Preparing persistent 2FA storage directory ($NFS_2FA_DIR)..."
 mkdir -p "$NFS_2FA_DIR"
 chmod 1777 "$NFS_2FA_DIR"
 
-# 3. Deploy the set2fa command to /usr/local/bin
-echo "🚀 Installing global CLI assistant /usr/local/bin/set2fa..."
-if [ -f "$WORK_DIR/files/set2fa" ]; then
-    cp "$WORK_DIR/files/set2fa" /usr/local/bin/set2fa
-    chmod 0755 /usr/local/bin/set2fa
-    ln -sf /usr/local/bin/set2fa /usr/local/bin/setup-2fa
+# 3. Deploy CLI tools (including set2fa) via 07_setup_tools.sh
+if [ -x "$SCRIPT_DIR/07_setup_tools.sh" ]; then
+    ENABLE_2FA=true "$SCRIPT_DIR/07_setup_tools.sh"
 fi
 
 # 4. Configure SSH drop-in to allow Keyboard-Interactive auth

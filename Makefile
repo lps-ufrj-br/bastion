@@ -39,8 +39,9 @@ help: ## Display this help menu with instructions and available targets
 	@echo "🛠️  LPS Login Node - Debian 13 Installation & Maintenance"
 	@echo "=============================================================================="
 	@echo "🚀 Main Operations:"
-	@printf "  $(C_CYAN)%-20s$(C_RESET) %s\n" "install" "Interactive automated installation (steps 1 through 6, with 2FA)"
-	@printf "  $(C_CYAN)%-20s$(C_RESET) %s\n" "install-no-2fa" "Interactive automated installation WITHOUT 2FA (steps 1-4 + 6)"
+	@printf "  $(C_CYAN)%-20s$(C_RESET) %s\n" "install" "Interactive automated installation (steps 1 through 7, with 2FA)"
+	@printf "  $(C_CYAN)%-20s$(C_RESET) %s\n" "install-no-2fa" "Interactive automated installation WITHOUT 2FA (steps 1-4 + 6-7)"
+	@printf "  $(C_CYAN)%-20s$(C_RESET) %s\n" "setup-tools" "Install/update all CLI tools from files/tools/ to /usr/local/bin"
 	@printf "  $(C_CYAN)%-20s$(C_RESET) %s\n" "reboot" "Reboot machine to apply kernel and system service updates"
 	@echo ""
 	@echo "📋 Step-by-Step Installation:"
@@ -50,6 +51,7 @@ help: ## Display this help menu with instructions and available targets
 	@printf "  $(C_GREEN)%-20s$(C_RESET) %s\n" "[Step 4] audit" "Install SSH session audit logger (/var/log/ssh-auth)"
 	@printf "  $(C_GREEN)%-20s$(C_RESET) %s\n" "[Step 5] 2fa" "Install persistent Google Authenticator 2FA on market_place"
 	@printf "  $(C_GREEN)%-20s$(C_RESET) %s\n" "[Step 6] restrict-python" "Remove virtualenv/pip & restrict Python to root/cluster"
+	@printf "  $(C_GREEN)%-20s$(C_RESET) %s\n" "[Step 7] setup-tools" "Deploy/update CLI tools from files/tools/ (e.g. set2fa)"
 	@echo ""
 	@echo "🔧 Utilities:"
 	@printf "  $(C_BLUE)%-20s$(C_RESET) %s\n" "resolv" "Write persistent static /etc/resolv.conf without touching IP/hostname"
@@ -102,6 +104,7 @@ install: check-root ## Run the complete setup sequentially (Steps 1 to 6; set EN
 		echo "⏭️  Skipping Step 5 (2FA disabled via ENABLE_2FA=$(ENABLE_2FA))."; \
 	fi
 	@./$(SCRIPTS_DIR)/06_restrict_python.sh
+	@ENABLE_2FA="$(ENABLE_2FA)" ./$(SCRIPTS_DIR)/07_setup_tools.sh
 	@echo ""
 	@if [ "$(ENABLE_2FA)" = "true" ] && [ ! -f /mnt/market_place/security/2fa/$(DEFAULT_ADMIN).google_authenticator ]; then \
 		echo "=============================================================================="; \
@@ -145,6 +148,10 @@ audit: check-root ## [Step 4] Configure SSH session audit logger
 restrict-python: check-root ## [Step 6] Remove virtualenv/pip and restrict Python to root/cluster
 	@./$(SCRIPTS_DIR)/06_restrict_python.sh
 
+.PHONY: setup-tools
+setup-tools: check-root ## [Step 7] Deploy/update all CLI tools from files/tools/ to /usr/local/bin
+	@ENABLE_2FA="$(ENABLE_2FA)" ./$(SCRIPTS_DIR)/07_setup_tools.sh
+
 .PHONY: set2fa
 set2fa: ## Run 2FA interactive setup assistant for current user
 	@if [ -x /usr/local/bin/set2fa ]; then \
@@ -158,10 +165,13 @@ set2fa: ## Run 2FA interactive setup assistant for current user
 resolv: check-root ## Write persistent static /etc/resolv.conf without touching IP/hostname
 	@systemctl stop systemd-resolved systemd-networkd NetworkManager dhcpcd 2>/dev/null || true
 	@systemctl disable systemd-resolved systemd-networkd NetworkManager dhcpcd 2>/dev/null || true
+	@if [ -f /etc/dhcpcd.conf ] && ! grep -q "^nohook resolv.conf" /etc/dhcpcd.conf; then echo "nohook resolv.conf" >> /etc/dhcpcd.conf; fi
+	@chattr -i /etc/resolv.conf 2>/dev/null || true
 	@[ -L /etc/resolv.conf ] && rm -f /etc/resolv.conf || true
 	@printf "search lps.ufrj.br\nnameserver 146.164.147.2\nnameserver 8.8.8.8\nnameserver 1.1.1.1\n" > /etc/resolv.conf
 	@chmod 0644 /etc/resolv.conf
-	@echo "✅ Persistent /etc/resolv.conf configured."
+	@chattr +i /etc/resolv.conf 2>/dev/null || true
+	@echo "✅ Persistent /etc/resolv.conf configured and locked (chattr +i)."
 
 .PHONY: motd
 motd: check-root ## Update welcome banner (MOTD)
