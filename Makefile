@@ -106,11 +106,9 @@ install: check-root ## Run the complete setup sequentially (Steps 1 to 6; set EN
 	@./$(SCRIPTS_DIR)/06_restrict_python.sh
 	@ENABLE_2FA="$(ENABLE_2FA)" ./$(SCRIPTS_DIR)/07_setup_tools.sh
 	@echo ""
-	@if [ "$(ENABLE_2FA)" = "true" ] && [ ! -f /mnt/market_place/security/2fa/$(DEFAULT_ADMIN).google_authenticator ]; then \
-		echo "=============================================================================="; \
-		echo "⚠️  Action Required: Setting up 2FA for administrative user '$(DEFAULT_ADMIN)'"; \
-		echo "=============================================================================="; \
-		/usr/local/bin/set2fa || true; \
+	@if [ "$(ENABLE_2FA)" = "true" ]; then \
+		echo "ℹ️  2FA packages and 'set2fa' are installed in opt-in mode (no key generated automatically)."; \
+		echo "   Any user can activate 2FA on their account at any time by running: set2fa"; \
 	fi
 	@echo ""
 	@echo "=============================================================================="

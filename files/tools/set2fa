@@ -19,6 +19,41 @@ TARGET_USER="${SUDO_USER:-$USER}"
 TARGET_DIR="${NFS_2FA_DIR:-/mnt/market_place/security/2fa}"
 TARGET_FILE="$TARGET_DIR/${TARGET_USER}.google_authenticator"
 
+# Optional sub-flags: --help, --status, --disable
+case "${1:-}" in
+    -h|--help)
+        echo "Usage: set2fa [--status | --disable | -h]"
+        echo ""
+        echo "Interactive Two-Factor Authentication (TOTP) setup for the current user."
+        echo "  (no args)   Configure or regenerate your 2FA key (QR code + verification)"
+        echo "  --status    Check whether 2FA is currently active for your account"
+        echo "  --disable   Disable 2FA by removing your stored secret file"
+        exit 0
+        ;;
+    --status)
+        if [ -f "$TARGET_FILE" ]; then
+            echo -e "${C_GREEN}✔ 2FA is ACTIVE${C_RESET} for user '${TARGET_USER}' ($TARGET_FILE)."
+        else
+            echo -e "${C_YELLOW}○ 2FA is NOT configured${C_RESET} for user '${TARGET_USER}'. Run 'set2fa' to enable."
+        fi
+        exit 0
+        ;;
+    --disable)
+        if [ ! -f "$TARGET_FILE" ]; then
+            echo -e "${C_YELLOW}2FA is not currently configured for '${TARGET_USER}'.${C_RESET}"
+            exit 0
+        fi
+        read -r -p "Disable 2FA and remove $TARGET_FILE? [y/N]: " confirm
+        if [[ "$confirm" =~ ^[yY]([eE][sS])?$ ]]; then
+            rm -f "$TARGET_FILE"
+            echo -e "${C_GREEN}✔ 2FA disabled${C_RESET} for '${TARGET_USER}'."
+        else
+            echo -e "${C_BLUE}Operation cancelled.${C_RESET}"
+        fi
+        exit 0
+        ;;
+esac
+
 # Header
 echo -e "${C_CYAN}${C_BOLD}==============================================================================${C_RESET}"
 echo -e "${C_CYAN}${C_BOLD}🔐 LPS / UFRJ - Two-Factor Authentication (2FA) Setup Assistant${C_RESET}"

@@ -136,8 +136,11 @@ run_step_05() {
     echo -e "${C_BOLD}🧪 Testing Step 05: Persistent 2FA (Google Authenticator)${C_RESET}"
     echo -e "${C_BOLD}------------------------------------------------------------------------------${C_RESET}"
     if ./scripts/05_install_2fa.sh; then
-        if dpkg -s libpam-google-authenticator &>/dev/null && [ -x /usr/local/bin/set2fa ] && grep -q "pam_google_authenticator.so" /etc/pam.d/sshd; then
-            TEST_RESULTS+=("${C_GREEN}[✓] Step 05: Persistent 2FA Setup ...................... PASSED${C_RESET}")
+        if dpkg -s libpam-google-authenticator &>/dev/null \
+            && [ -x /usr/local/bin/set2fa ] \
+            && grep -q "pam_google_authenticator.so.*nullok" /etc/pam.d/sshd \
+            && ! grep -q "pam_succeed_if.so" /etc/pam.d/sshd; then
+            TEST_RESULTS+=("${C_GREEN}[✓] Step 05: Persistent 2FA Setup (Opt-in) ............. PASSED${C_RESET}")
             return 0
         fi
     fi
